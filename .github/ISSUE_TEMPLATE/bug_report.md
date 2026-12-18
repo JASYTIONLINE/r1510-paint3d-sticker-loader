@@ -11,4 +11,4 @@ labels: bug
 
 ## Paint 3D project name
 
-## Archive (PoE 2, PoE 1, or custom)
+## Archive (Default, or an archive created with New Archive)
