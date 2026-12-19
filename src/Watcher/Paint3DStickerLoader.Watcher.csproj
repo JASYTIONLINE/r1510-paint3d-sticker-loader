@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- WinExe: a console subsystem would flash a terminal when the dashboard starts. -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Paint3DStickerLoader.Watcher</RootNamespace>
+    <AssemblyName>Paint3DStickerLoader.Watcher</AssemblyName>
+    <Version>0.1.0</Version>
+    <Description>Watches Paint 3D Projects.json for project opens.</Description>
+  </PropertyGroup>
+
+</Project>

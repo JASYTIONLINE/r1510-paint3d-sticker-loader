@@ -1,0 +1,20 @@
+<!-- Name for a new empty vault folder. The matching Paint 3D project should use this same name. -->
+<Window x:Class="Paint3DStickerLoader.Watcher.NewArchiveWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="New Archive"
+        Width="460"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#F3F3F3">
+    <StackPanel Margin="16">
+        <TextBlock x:Name="WarningText" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <TextBlock Text="Folder name" Margin="0,0,0,4"/>
+        <TextBox x:Name="NameBox" Margin="0,0,0,12"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="OK" Width="80" Margin="0,0,8,0" IsDefault="True" Click="Ok_Click"/>
+            <Button Content="Cancel" Width="80" IsCancel="True"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

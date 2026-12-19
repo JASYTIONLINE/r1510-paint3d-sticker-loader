@@ -1,10 +1,10 @@
-# Paint 3D sticker loader — script plan
+# Paint 3D Sticker Autoloader — script plan
 
 Paint 3D does not keep the custom-sticker menu inside a project. This app refills that menu for the current session from a sticker library. The next time a project opens, tiles go back to the program icon. The PNGs stay in the library, so the load can run again.
 
 ## Locations
 
-- Installed application: `C:\Program Files\Paint 3D Sticker Loader\`
+- Installed application: `C:\Program Files\Paint 3D Sticker Autoloader\`
 - Shared sticker folder (not inside any project): `C:\Users\johnb\AppData\Local\Packages\Microsoft.MSPaint_8wekyb3d8bbwe\LocalState\Textures`
 - Projects index (read live): `C:\Users\johnb\AppData\Local\Packages\Microsoft.MSPaint_8wekyb3d8bbwe\LocalState\Projects\Projects.json`
 - Libraries root: `C:\Users\johnb\AppData\Local\StickerLibraries`
@@ -12,7 +12,7 @@ Paint 3D does not keep the custom-sticker menu inside a project. This app refill
 - Project mirrors: a subfolder whose name is the opened project's Checkpoint folder name, for example `Checkpoint (14)`. The folder name is the mapping. There is no project-to-archive map file.
 - Custom archives: folders such as `PoE 1` and `PoE 2`, created only with **New Archive** before a Paint 3D project exists. They are not Checkpoint mirrors.
 
-Sticker libraries, the auto-start toggle, the loaded-projects list, and Save As archives stay in `C:\Users\johnb\AppData\Local\StickerLibraries`. They are not stored under Paint 3D's LocalState folder. The program itself is installed to Program Files. Do not hard-code Checkpoint numbers. Read the live Checkpoint folder name from `Projects.json`.
+Sticker libraries, the run-at-startup toggle, and Save As archives stay in `C:\Users\johnb\AppData\Local\StickerLibraries`. They are not stored under Paint 3D's LocalState folder. The program itself is installed to Program Files. Do not hard-code Checkpoint numbers. Read the live Checkpoint folder name from `Projects.json`.
 
 Do not move or copy existing sticker PNGs until a later step. Library folders stay empty aside from a short readme in each.
 
@@ -22,9 +22,9 @@ The sticker flow starts only when a project is opened in Paint 3D, and only if t
 
 ### Watcher deployment
 
-Ship the watcher and the control panel as one installable app. A small WinForms program is the window, packaged with an Inno Setup installer (or an MSI) so Windows lists it under Settings > Apps > Installed apps. A bare Startup-folder shortcut is not the install method, because that would not appear in Remove Programs.
+Ship the watcher and the control panel as one installable WPF app, packaged with an Inno Setup installer (or an MSI) so Windows lists it under Settings > Apps > Installed apps. A bare Startup-folder shortcut is not the install method, because that would not appear in Remove Programs.
 
-The installer registers the app in Add/Remove Programs, installs the program under `C:\Program Files\Paint 3D Sticker Loader\`, registers a logon startup entry, and places the custom desktop icon. After install, Windows starts the watcher at login with no click and no terminal. It runs silently and is always watching `Projects.json`.
+The installer registers the app in Add/Remove Programs, installs the program under `C:\Program Files\Paint 3D Sticker Autoloader\`, registers a logon startup entry, and places the custom desktop icon. After install, Windows starts the watcher at login with no click and no terminal. It runs silently and is always watching `Projects.json`.
 
 When the installer finishes, it opens the app directly to `C:\Users\johnb\AppData\Local\StickerLibraries\Default`. That is the single generic default folder. It does not open PoE 1, PoE 2, or any other archive.
 
@@ -34,12 +34,15 @@ Uninstall from Remove Programs stops the watcher process and removes the startup
 
 The desktop icon is a real `.ico` file, not a shortcut with the Windows arrow. Design: a peeling sticker with a gold border on a dark red tile, at 16, 32, 48, and 256 pixels, so it stays sharp on the desktop. Double-clicking it opens the control panel. The installer creates this icon on the desktop during install and deletes it during uninstall.
 
-The control panel is that same small WinForms window. It shows:
+The control panel is a WPF window titled Paint 3D Sticker Autoloader. Layout:
 
-- An on/off switch for auto-start when a project opens. The switch writes `C:\Users\johnb\AppData\Local\StickerLibraries\auto-start.txt` (`on` or `off`). The watcher keeps running either way.
-- Status text: "Watching" when the watcher process is running and reading `Projects.json`, or "Not running" when it is not.
-- A live list of projects that have had stickers loaded through the Add sticker flow. The watcher records each successful load in `C:\Users\johnb\AppData\Local\StickerLibraries\loaded-projects.json`. Each row shows the project name from `Projects.json` and the archive folder that was loaded (the Checkpoint mirror name, or a custom archive such as `PoE 1`). The list refreshes when a load finishes and when a project opens. Projects with no sticker load do not appear.
-- A **New Archive** button. This creates a custom-named folder, such as `PoE 1` or `PoE 2`, before any Paint 3D project exists. The folder is empty, with no PNGs, under `C:\Users\johnb\AppData\Local\StickerLibraries`. It is not a Checkpoint mirror. The create-folder dialog shows this warning, in this wording: "Be sure to create your 3D project using the name of this folder archive, or when you open a new project, the auto loader will create a new folder with no stickers in it." Custom-named folders are not created in Explorer or in the file dialog. The project-open flow may still create a Checkpoint-named mirror when that folder is missing.
+- Title bar at the top. The X button hides the dashboard to the system tray. The watcher keeps running and the process stays alive. Click the tray icon to open the dashboard again. The minimize button next to the X only minimizes the window and does not stop the watcher.
+- A scrollable folder inventory of every subfolder under `C:\Users\johnb\AppData\Local\StickerLibraries`. Each row has a radio selector, the folder name, and the PNG count. Only one row can be selected.
+- **New Archive** and **Add stickers** sit side by side under the list. Add stickers stays disabled until a row is selected. It opens a multi-select file dialog (Shift-click and Control-click) and copies the chosen PNGs into that folder. The originals stay where they were.
+- Bottom left, under New Archive: a green status dot with "Running", then the toggle labeled **Paint 3D Sticker Autoloader** with **Run at startup** under it.
+- Bottom right, in line with the status: **About v0.1.0**, and an **Exit** button near the bottom.
+- **New Archive** creates an empty custom-named folder, such as `PoE 1` or `PoE 2`, before any Paint 3D project exists. The dialog shows this warning, in this wording: "Be sure to create your 3D project using the name of this folder archive, or when you open a new project, the auto loader will create a new folder with no stickers in it." The project-open flow may still create a Checkpoint-named mirror when that folder is missing.
+- **Exit** is the only full shutdown. It shows this warning, with OK and Cancel: "This will shut the watcher off and you will need to start it from Programs again. If you just want to close this dashboard, hit the minimize button." OK calls `Application.Current.Shutdown()`, removes the tray icon, and stops the watcher. There is no tray fallback after OK. Cancel leaves the dashboard open. The X button does not show this warning.
 
 ### Watcher signals
 
@@ -47,7 +50,7 @@ The watcher does not key off the Paint 3D process starting. `Projects.json` is q
 
 ### Toggle
 
-The toggle is stored next to the libraries as `C:\Users\johnb\AppData\Local\StickerLibraries\auto-start.txt` containing `on` or `off`. The watcher process stays running either way.
+The dashboard toggle is labeled Paint 3D Sticker Autoloader, with Run at startup under the name. It writes `C:\Users\johnb\AppData\Local\StickerLibraries\config.json` (`toggle` `on` or `off`). The watcher process stays running either way. The X button and the minimize button do not change the toggle and do not stop the watcher. Only Exit does.
 
 - **On.** When a project opens, the watcher starts the flow below.
 - **Off.** The watcher keeps watching and does not start the flow. The script never runs.
@@ -85,3 +88,9 @@ This is the only project-open behavior. The user does not pick a project from a 
    - Wait until the dialog closes before the next file.
 
 Paint 3D's picker accepts one file per **Add sticker** click, so the loop repeats once per chosen PNG.
+
+## Backlog
+
+- **Vault list auto-refresh.** The dashboard loads `StickerLibraries` subfolders once when the window opens, and reloads only when New Archive or Add stickers is clicked. There is no `FileSystemWatcher` or timer. Watch `C:\Users\johnb\AppData\Local\StickerLibraries` for new directories and call `RefreshArchives` on the UI thread. Also call that same refresh from the project-open event so a project-named folder the watcher creates shows up while the window is open.
+- **Clear All (Beta).** The dashboard has a **Clear All (Beta)** button that asks for confirmation, then deletes every subfolder of `StickerLibraries` and refreshes the vault. It leaves `config.json` and `watcher.log`. Beta only. Remove this button before production.
+- **Project-name vault.** The vault contains only project-named folders, never a folder per Checkpoint or WorkingFolder. Checkpoints for the same project share that one folder. When a project opens with an empty checkpoint name, fall back to the project name (for example `Untitled`), create `StickerLibraries\<project name>`, and write `archive.json` there. If the project name is blank, create nothing. Do not fall back to the WorkingFolder name.

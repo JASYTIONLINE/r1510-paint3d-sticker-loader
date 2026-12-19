@@ -1,0 +1,10 @@
+<!-- OnExplicitShutdown: hiding the dashboard to the tray must not exit the watcher. -->
+<Application x:Class="Paint3DStickerLoader.Watcher.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <Application.Resources>
+        <sys:String x:Key="AppTitle">Paint 3D Sticker Autoloader</sys:String>
+    </Application.Resources>
+</Application>
