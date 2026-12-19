@@ -1,52 +1,80 @@
 # Paint 3D Sticker Autoloader
 
-Paint 3D Sticker Autoloader puts your custom sticker PNGs back into Paint 3D's sticker menu for the project you have open. When a project opens, the watcher matches that project's Checkpoint folder name to a folder of the same name under `C:\Users\johnb\AppData\Local\StickerLibraries`, creates the folder if it is missing, and loads the PNGs from it. The dashboard lists every sticker archive and its PNG count, copies PNGs into the selected archive, and turns run-at-startup on or off. Saving a project with Save As copies the shared Textures folder into an archive named after the project, outside Paint 3D's Checkpoint folders.
+Paint 3D no longer keeps your custom stickers with the project you made them for. Microsoft retired the app in November 2024. An installed copy still opens, but every project shares one temporary sticker folder. Switch projects, and that folder can be emptied. The stickers disappear from the menu.
 
-## Features
+Paint 3D Sticker Autoloader keeps a separate set of stickers for each project. Come back later, and those stickers are still there. You choose which ones to add, and Paint 3D can use them again.
 
-- On project open, matches the Checkpoint folder name, such as `Checkpoint (14)`, to a subfolder of the same name in StickerLibraries, and creates that folder when it is missing
-- Loads that folder's PNGs into the sticker menu, announces how many there are, then adds all of them or only the ones you Control-click
-- Save As copies the shared Textures folder into a project-named archive outside the Checkpoint folder. A normal save does not
-- Dashboard from the desktop icon: folder inventory with one radio selection and a PNG count per folder, New Archive, Add stickers (copies PNGs into the selected folder), a Running status, the Paint 3D Sticker Autoloader toggle with Run at startup, About v0.1.0, and Exit
-- The window X hides the dashboard to the system tray and leaves the watcher running. Click the tray icon to open it again. Exit is the only full shutdown: it warns you, and OK stops the watcher with no tray icon left behind
-- New Archive creates an empty custom-named folder before a Paint 3D project exists. The create-folder dialog says: "Be sure to create your 3D project using the name of this folder archive, or when you open a new project, the auto loader will create a new folder with no stickers in it."
-- First install opens the empty Default folder at `C:\Users\johnb\AppData\Local\StickerLibraries\Default`
+The one rule that makes this work: the project name and the sticker folder name have to match.
 
-The full specification is in [docs/PLAN.md](docs/PLAN.md).
+## Your sticker folders
 
-## Requirements
+Each project gets its own sticker folder, called a vault. The vault is named after the project. A project named `kitchen-model` keeps its stickers in a vault named `kitchen-model`.
 
-- Windows 10 or Windows 11
-- Paint 3D. Microsoft retired it in November 2024 and removed it from the Microsoft Store. An already installed copy still runs
-- .NET 8 runtime, bundled self-contained with the app. The build machine needs the .NET 8 SDK. The installed app does not
+Those vaults live outside Paint 3D, so a Paint 3D save or a project switch cannot wipe them. They are stored in:
 
-## Install
+`C:\Users\johnb\AppData\Local\StickerLibraries`
 
-Run `Paint-3D-Sticker-Autoloader_0.1.0.exe`.
+A brand-new project that you have not named yet is called `Untitled`. The app can keep a vault for it, but the dashboard does not show that vault in the list.
 
-Windows shows a User Account Control prompt during installation and a second prompt during uninstallation. Choose Yes on each prompt so setup can continue.
+## The watcher
 
-- Installs the program to `C:\Program Files\Paint 3D Sticker Autoloader`
-- Creates the Windows startup entry for the watcher
-- Places the desktop icon
-- Registers in Add/Remove Programs, and uninstall removes the program, the startup entry, and the desktop icon
+The watcher stays running quietly and notices when you open a project in Paint 3D. It then makes sure that project's vault exists and updates the dashboard.
 
-Sticker archives, the toggle, and Save As backups stay in `C:\Users\johnb\AppData\Local\StickerLibraries`. Uninstall leaves that folder in place. When the installer finishes, it opens the app directly to the Default folder.
+It does not add stickers for you, and it does not empty Paint 3D's sticker folder. It only gets the vault ready. You still pick the stickers.
 
-## Build
+You can turn this off from the dashboard. Closing the dashboard window does not stop the watcher. Use Exit when you want it fully stopped.
 
-On a machine with the .NET 8 SDK:
+## The dashboard
+
+The dashboard is the window from the desktop icon. It shows your vaults and gives you the controls for them.
+
+Each row shows the vault name and how many images it holds. From that row you can copy the name, hide the vault, or delete it. The buttons at the bottom open Paint 3D, create a vault, add stickers, open the selected vault's folder, or uninstall the app.
+
+You do not have to leave the dashboard open. Hide to tray, or the close button, puts it away and leaves the watcher running. Click the tray icon to open it again.
+
+## Creating a vault and copying its name
+
+You can create a vault before the Paint 3D project exists, or let the app create one when the project opens. Either way, the names must match.
+
+**Create vault** asks for a name, makes the folder, and reminds you to use that same name in Paint 3D. **Copy vault name** copies the exact folder name so you can paste it as the project name. That saves you from a typo that would point the project at the wrong folder, or at an empty one.
+
+## Hiding and deleting
+
+Hide clears a vault off the dashboard and leaves the folder and its stickers on the computer. **Show hidden vaults** lets you bring hidden vaults back.
+
+Delete removes the vault after you confirm its name. The app will not delete the vault for the project that is open in Paint 3D right now.
+
+## Adding stickers
+
+You add stickers from Paint 3D. This app just opens the file window in the right folder and then lets you choose.
+
+For a named project, that folder is the project's vault. For a new unnamed project, it is your Pictures folder. If you confirm a file, the app copies that sticker into the project's vault. If you cancel, nothing is copied.
+
+The app also keeps an eye on the stickers you add inside Paint 3D. When a new sticker image shows up there, it copies that image into the current project's vault. If Paint 3D is briefly using that folder and the app cannot watch it, the app keeps trying until it can.
+
+On the dashboard, **Add stickers** copies image files you choose into the selected vault. **Edit vault** opens that folder so you can look through the files yourself.
+
+## Installing
+
+The installer puts the app on your computer, adds a desktop icon, and starts the watcher when you sign in to Windows. Windows will ask for permission to install, and again to uninstall.
+
+Uninstall removes the app and leaves your sticker vaults in place.
+
+## Signing
+
+A public download is meant to be signed, so Windows can tell it came from this project. Signing is planned, but it is not turned on yet. Builds made on this computer are unsigned. The remaining setup is described in [docs/SIGNING.md](docs/SIGNING.md).
+
+## Building it yourself
+
+If you want to build the app from this project, you need the .NET 8 SDK. Making the installer also needs Inno Setup 6. People who install the finished app do not need either of those.
 
 ```powershell
-dotnet build src\Paint3DStickerLoader.sln
+dotnet publish src\Watcher\Paint3DStickerLoader.Watcher.csproj -c Release -r win-x64 --self-contained true -o src\Watcher\bin\Release\net8.0-windows\win-x64\publish
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
 ```
 
-## Code signing
+Then run `installer\3D-Sticker-Autoloader-Setup.exe`.
 
-Release builds for the public GitHub repository are signed with [SignPath](https://signpath.io/). See [docs/SIGNING.md](docs/SIGNING.md).
+## License
 
-## Donate
-
-[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/JASYTIONLINE)
-
-Support this project through [GitHub Sponsors](https://github.com/sponsors/JASYTIONLINE).
+MIT. See [LICENSE](LICENSE).

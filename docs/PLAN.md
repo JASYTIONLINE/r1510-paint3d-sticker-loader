@@ -100,3 +100,4 @@ Paint 3D's picker accepts one file per **Add sticker** click, so the loop repeat
 - **Count images, not only PNGs.** Replace the "PNGs" label with "images" throughout the dashboard and count all image types (JPEG, GIF, PNG, BMP, etc.), not just PNG files.
 - **Dashboard reads the vault directly.** Dashboard needs to read the vault folder directly (all image types) rather than relying on the add-stickers flow to update counts.
 - **Open vault in File Explorer.** Dashboard needs to open the vault folder in File Explorer when requested, so the user can browse and manage files inside the vault directly until they are done.
+- **Check GitHub monetization.** Reminder only: review GitHub monetization settings for the account and for `JASYTIONLINE/r1510-paint3d-sticker-loader`, and confirm monetization is in place. Do not treat this as work to do until it is picked up.
