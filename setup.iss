@@ -1,8 +1,8 @@
-; Paint 3D Sticker Autoloader 0.1.0
+; Paint 3D Sticker Autoloader 0.1.1
 ; Compile with Inno Setup 6: ISCC setup.iss
 
 #define AppName "Paint 3D Sticker Autoloader"
-#define AppVersion "0.1.0"
+#define AppVersion "0.1.1"
 #define AppPublisher "John Barkle"
 #define AppExeName "Paint3DStickerLoader.Watcher.exe"
 #define LibrariesDir "C:\Users\johnb\AppData\Local\StickerLibraries"
@@ -13,7 +13,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL=https://github.com/JASYTIONLINE/r1510-paint3d-sticker-loader
-VersionInfoVersion=0.1.0.0
+VersionInfoVersion=0.1.1.0
 DefaultDirName={autopf}\Paint 3D Sticker Autoloader
 DisableDirPage=yes
 DisableProgramGroupPage=yes

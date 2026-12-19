@@ -10,13 +10,13 @@ The one rule that makes this work: the project name and the sticker folder name 
 
 You need Paint 3D for this to be useful. Microsoft removed it from the Microsoft Store on November 4, 2024, so there is no official download anymore. If it is already on your computer, keep it. Do not uninstall it expecting to get it back from Microsoft.
 
-If you do not have it, one place people look is Softonic:
+If you do not have it, one place people look is the blog onlinecomputertips.com. The YouTube video How to Add Microsoft Paint 3D Back to Windows 11 links to this zip file:
 
-https://microsoft-paint-3d.en.softonic.com/
+https://onlinecomputertips.com/wp-content/uploads/2026/04/paint3d.zip
 
-That link is only a pointer. Softonic is a third-party site. It is not affiliated with, verified by, or endorsed by this project or by Microsoft. This project does not host the Paint 3D file, does not distribute it, and does not guarantee that the download is safe. You download at your own risk.
+That link is only a pointer. onlinecomputertips.com is a third-party site. It is not affiliated with, verified by, or endorsed by this project or by Microsoft. This project does not host the Paint 3D file, does not distribute it, and does not guarantee that the download is safe. You download at your own risk.
 
-On December 18, 2026, at 11:30 PM, this project checked the file from that link and it looked clean. That check is only for that moment. Softonic can change what the link serves at any time, and this project takes no responsibility for what the site offers after that check.
+On December 18, 2026, at 11:30 PM, this project checked that zip file and it was a genuine Microsoft-signed Paint 3D AppxBundle, version 2024.2405.19017.0, with no bundled extras. That check is only for that moment. The file or page can change at any time, and this project takes no responsibility for what the site offers after that check.
 
 ## Your sticker folders
 

@@ -905,7 +905,7 @@ public partial class DashboardWindow : Window
     {
         System.Windows.MessageBox.Show(
             this,
-            "Paint 3D Sticker Autoloader 0.1.0\n\nhttps://github.com/sponsors/JASYTIONLINE",
+            "Paint 3D Sticker Autoloader 0.1.1\n\nhttps://github.com/sponsors/JASYTIONLINE",
             Title,
             MessageBoxButton.OK,
             MessageBoxImage.Information);
@@ -916,12 +916,12 @@ public partial class DashboardWindow : Window
         ConfirmShutdown();
     }
 
-    // Softonic is a third-party pointer. Yes opens it; Cancel stays here.
+    // onlinecomputertips.com is a third-party pointer. Yes opens the zip; Cancel stays here.
     private void DownloadPaint3D_Click(object sender, RoutedEventArgs e)
     {
         var answer = System.Windows.MessageBox.Show(
             this,
-            "This link goes to Softonic, a third-party site that is not affiliated with, verified by, or endorsed by this project or Microsoft. This project checked that download on December 18, 2026 at 11:30 PM and it looked clean at that time. That check only covers that moment — the site can change at any time and nothing after it is guaranteed. This project does not host, distribute, or verify the Paint 3D file. Do you want to go to this site at your own risk?",
+            "This link downloads a zip file directly from onlinecomputertips.com, a third-party blog that is not affiliated with, verified by, or endorsed by this project or Microsoft. The file is https://onlinecomputertips.com/wp-content/uploads/2026/04/paint3d.zip, reached from the YouTube video How to Add Microsoft Paint 3D Back to Windows 11. This project checked that file on December 18, 2026 at 11:30 PM and it was a genuine Microsoft-signed Paint 3D AppxBundle (version 2024.2405.19017.0) with no bundled extras. That check only covers that moment — the file or page can change at any time and nothing after it is guaranteed. This project does not host, distribute, or verify the Paint 3D file. Do you want to download this version at your own risk?",
             Title,
             System.Windows.MessageBoxButton.YesNoCancel,
             System.Windows.MessageBoxImage.Warning);
@@ -932,7 +932,7 @@ public partial class DashboardWindow : Window
 
         Process.Start(new ProcessStartInfo
         {
-            FileName = "https://microsoft-paint-3d.en.softonic.com/",
+            FileName = "https://onlinecomputertips.com/wp-content/uploads/2026/04/paint3d.zip",
             UseShellExecute = true
         });
     }
