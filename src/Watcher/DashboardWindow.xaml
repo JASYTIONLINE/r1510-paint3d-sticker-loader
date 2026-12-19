@@ -51,7 +51,7 @@
                 </StackPanel>
             </StackPanel>
             <Button Grid.Column="1" Content="Exit" Width="72" Margin="0,0,8,0" Click="Exit_Click"/>
-            <Button Grid.Column="2" Content="About v0.1.1" Width="120" Click="About_Click"/>
+            <Button Grid.Column="2" Content="About v0.1.0" Width="120" Click="About_Click"/>
         </Grid>
 
         <Grid DockPanel.Dock="Bottom" Margin="0,12,0,0">

@@ -1,10 +1,10 @@
 # Code signing
 
-Release builds of Paint 3D Sticker Loader are signed with [SignPath](https://signpath.io/). SignPath is the chosen method because the free plan covers public GitHub repositories.
+Release builds of Paint 3D Sticker Autoloader are signed with [SignPath](https://signpath.io/). SignPath is the chosen method because the free plan covers public GitHub repositories.
 
 Signing happens in the GitHub Actions workflow `.github/workflows/sign-release.yml`. The certificate stays with SignPath. This project does not buy a local code-signing certificate and does not check a private key into the repository.
 
-The workflow signs `Paint3DStickerLoader.Watcher.exe` first, rebuilds the Inno Setup installer from that signed watcher, then signs `installer\3D-Sticker-Autoloader-Setup.exe`. The installer that lands in Program Files, and the watcher it registers at login, should be those signed artifacts. Unsigned local builds are for development only.
+The workflow signs the Paint 3D Sticker Autoloader program first, rebuilds the Inno Setup installer from that signed program, then signs the installer. The installer that lands in Program Files, and the program it registers at login, should be those signed files. Unsigned local builds are for development only.
 
 ## Required GitHub settings
 

@@ -905,7 +905,7 @@ public partial class DashboardWindow : Window
     {
         System.Windows.MessageBox.Show(
             this,
-            "Paint 3D Sticker Autoloader 0.1.1\n\nhttps://github.com/sponsors/JASYTIONLINE",
+            "Paint 3D Sticker Autoloader 0.1.0\n\nhttps://github.com/sponsors/JASYTIONLINE",
             Title,
             MessageBoxButton.OK,
             MessageBoxImage.Information);
