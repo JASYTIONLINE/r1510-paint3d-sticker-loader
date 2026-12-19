@@ -1,0 +1,88 @@
+# Sign the Release watcher, then the installer built from that signed watcher.
+# SignPath credentials stay in GitHub secrets and variables. Do not commit a token or certificate.
+name: Sign release artifacts
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - release
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish self-contained Release watcher
+        run: >
+          dotnet publish src\Watcher\Paint3DStickerLoader.Watcher.csproj
+          -c Release -r win-x64 --self-contained true
+          -o src\Watcher\bin\Release\net8.0-windows\win-x64\publish
+
+      - name: Upload unsigned watcher
+        id: upload-watcher
+        uses: actions/upload-artifact@v4
+        with:
+          name: watcher-unsigned
+          path: src\Watcher\bin\Release\net8.0-windows\win-x64\publish\Paint3DStickerLoader.Watcher.exe
+          archive: false
+
+      - name: Sign watcher
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_WATCHER_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-watcher.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-watcher
+          skip-decompress: true
+
+      - name: Put the signed watcher back into the publish folder
+        shell: pwsh
+        run: Copy-Item -Force "signed-watcher\Paint3DStickerLoader.Watcher.exe" "src\Watcher\bin\Release\net8.0-windows\win-x64\publish\Paint3DStickerLoader.Watcher.exe"
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer from the signed watcher
+        run: & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
+
+      - name: Upload unsigned installer
+        id: upload-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-unsigned
+          path: installer\3D-Sticker-Autoloader-Setup.exe
+          archive: false
+
+      - name: Sign installer
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-installer
+          skip-decompress: true
+
+      - name: Upload signed release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-release
+          path: |
+            signed-watcher\Paint3DStickerLoader.Watcher.exe
+            signed-installer\3D-Sticker-Autoloader-Setup.exe
