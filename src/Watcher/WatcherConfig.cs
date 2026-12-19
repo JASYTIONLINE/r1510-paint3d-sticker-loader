@@ -9,7 +9,12 @@ public sealed class WatcherConfig
 
     public bool WatcherOnly { get; set; }
 
+    public List<string> Hidden { get; set; } = [];
+
     public bool IsOn => string.Equals(Toggle, "on", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsHidden(string name) =>
+        Hidden.Any(item => item.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     public static WatcherConfig LoadOrCreate(string configPath)
     {
@@ -36,6 +41,7 @@ public sealed class WatcherConfig
                 Write(configPath, loaded);
             }
 
+            loaded.Hidden ??= [];
             return loaded;
         }
         catch (JsonException)

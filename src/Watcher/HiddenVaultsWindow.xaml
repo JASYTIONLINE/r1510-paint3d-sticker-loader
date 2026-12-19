@@ -1,0 +1,24 @@
+<!-- Hidden vaults stay on disk. Unhide returns the checked names to the dashboard list. -->
+<Window x:Class="Paint3DStickerLoader.Watcher.HiddenVaultsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Hidden vaults"
+        Width="420"
+        Height="360"
+        MinWidth="360"
+        MinHeight="280"
+        WindowStartupLocation="CenterOwner"
+        Background="#F3F3F3">
+    <DockPanel Margin="16">
+        <Button DockPanel.Dock="Bottom" Content="Unhide selected" Height="32" Margin="0,12,0,0"
+                Click="UnhideSelected_Click"
+                Background="#D4AF37" Foreground="#3E0E18" FontWeight="SemiBold"/>
+        <ListBox x:Name="HiddenList" ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked, Mode=TwoWay}" VerticalAlignment="Center"/>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

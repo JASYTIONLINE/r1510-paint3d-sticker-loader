@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
+using System.Windows.Automation;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -187,10 +188,13 @@ public partial class DashboardWindow : Window
         List<ArchiveRow> rows;
         try
         {
-            // Untitled is a real folder, but it is not shown as a vault row.
+            // Untitled is a real folder, but it is not shown as a vault row. Hidden vaults stay on disk.
+            var hidden = WatcherConfig.LoadOrCreate(_paths.ConfigPath);
             rows = Directory.GetDirectories(_paths.LibrariesRoot)
                 .Select(TryCreateRow)
-                .Where(row => row is not null && !row.Name.Equals("Untitled", StringComparison.OrdinalIgnoreCase))
+                .Where(row => row is not null
+                    && !row.Name.Equals("Untitled", StringComparison.OrdinalIgnoreCase)
+                    && !hidden.IsHidden(row.Name))
                 .Cast<ArchiveRow>()
                 .OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -329,6 +333,11 @@ public partial class DashboardWindow : Window
     // A click on the row toggles the same way as the radio button. The radio marks its own click handled.
     private void ArchiveRow_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        if (IsVaultActionClick(e.OriginalSource as System.Windows.DependencyObject))
+        {
+            return;
+        }
+
         if (sender is not System.Windows.FrameworkElement element || element.DataContext is not ArchiveRow row)
         {
             return;
@@ -336,6 +345,183 @@ public partial class DashboardWindow : Window
 
         ToggleArchiveSelection(row);
         e.Handled = true;
+    }
+
+    private static bool IsVaultActionClick(System.Windows.DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is System.Windows.Controls.RadioButton radio
+                && (radio.Content as string is "Hide" or "Delete"))
+            {
+                return true;
+            }
+
+            if (source is System.Windows.Controls.Border border
+                && (border.Tag as string is "Hide" or "Delete"))
+            {
+                return true;
+            }
+
+            if (source is System.Windows.Controls.Button button
+                && button.Tag as string == "Copy")
+            {
+                return true;
+            }
+
+            source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+        }
+
+        return false;
+    }
+
+    // The padded cell is the hit target. The radio keeps its original look.
+    private void HideVaultHit_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        HideVault(sender);
+        e.Handled = true;
+    }
+
+    private void DeleteVaultHit_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        DeleteVault(sender);
+        e.Handled = true;
+    }
+
+    // Copy the vault folder name so it can be pasted as the Paint 3D project name.
+    private void CopyVaultName_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.FrameworkElement element || element.DataContext is not ArchiveRow row)
+        {
+            return;
+        }
+
+        try
+        {
+            System.Windows.Clipboard.SetText(row.Name);
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            System.Windows.MessageBox.Show(this, "The vault name could not be copied.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // Hide keeps the folder on disk and drops it from the visible list.
+    private void HideVault_Click(object sender, RoutedEventArgs e)
+    {
+        HideVault(sender);
+    }
+
+    private void HideVault(object sender)
+    {
+        if (sender is not System.Windows.FrameworkElement element || element.DataContext is not ArchiveRow row)
+        {
+            return;
+        }
+
+        var config = WatcherConfig.LoadOrCreate(_paths.ConfigPath);
+        if (!config.IsHidden(row.Name))
+        {
+            config.Hidden.Add(row.Name);
+            WatcherConfig.Save(_paths.ConfigPath, config);
+        }
+
+        RefreshArchives();
+    }
+
+    // Delete removes the folder after a named confirmation. The open Paint 3D project cannot be deleted.
+    private void DeleteVault_Click(object sender, RoutedEventArgs e)
+    {
+        DeleteVault(sender);
+    }
+
+    private void DeleteVault(object sender)
+    {
+        if (sender is not System.Windows.FrameworkElement element || element.DataContext is not ArchiveRow row)
+        {
+            return;
+        }
+
+        var openProject = ReadOpenPaintProjectName();
+        if (openProject is not null && openProject.Equals(row.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                "Cannot delete \"" + row.Name + "\" because it is the currently open Paint 3D project.",
+                Title,
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            RefreshArchives();
+            return;
+        }
+
+        var answer = System.Windows.MessageBox.Show(
+            this,
+            "Delete vault \"" + row.Name + "\"? This removes the folder from disk.",
+            Title,
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.OK)
+        {
+            RefreshArchives();
+            return;
+        }
+
+        try
+        {
+            if (Directory.Exists(row.FullPath))
+            {
+                Directory.Delete(row.FullPath, recursive: true);
+            }
+
+            var config = WatcherConfig.LoadOrCreate(_paths.ConfigPath);
+            config.Hidden.RemoveAll(name => name.Equals(row.Name, StringComparison.OrdinalIgnoreCase));
+            WatcherConfig.Save(_paths.ConfigPath, config);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Windows.MessageBox.Show(this, "Vault \"" + row.Name + "\" could not be deleted.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        RefreshArchives();
+    }
+
+    private void ShowHiddenVaults_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new HiddenVaultsWindow(_paths) { Owner = this };
+        dialog.ShowDialog();
+        RefreshArchives();
+    }
+
+    // The open project is the Paint 3D window title. A closed Paint 3D has no open project.
+    private static string? ReadOpenPaintProjectName()
+    {
+        var windows = AutomationElement.RootElement.FindAll(
+            TreeScope.Children,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window));
+        foreach (AutomationElement window in windows)
+        {
+            var title = window.Current.Name ?? "";
+            if (!title.Contains("Paint 3D", StringComparison.OrdinalIgnoreCase)
+                || title.Contains("Autoloader", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var marker = title.LastIndexOf("Paint 3D", StringComparison.OrdinalIgnoreCase);
+            if (marker <= 0)
+            {
+                continue;
+            }
+
+            var name = title[..marker].Trim().TrimEnd('*', '-', ' ', '\u200e', '\u200f').Trim();
+            if (name.Length > 0)
+            {
+                return name;
+            }
+        }
+
+        return null;
     }
 
     private void ToggleArchiveSelection(ArchiveRow row)
@@ -354,6 +540,11 @@ public partial class DashboardWindow : Window
     {
         if (e.OriginalSource is System.Windows.DependencyObject source)
         {
+            if (IsVaultActionClick(source))
+            {
+                return;
+            }
+
             var item = FindArchiveRow(source);
             if (item is not null)
             {
