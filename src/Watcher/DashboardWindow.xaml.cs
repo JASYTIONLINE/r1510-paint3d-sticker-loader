@@ -905,7 +905,7 @@ public partial class DashboardWindow : Window
     {
         System.Windows.MessageBox.Show(
             this,
-            "Paint 3D Sticker Autoloader 0.1.0\n\nhttps://github.com/sponsors/JASYTIONLINE",
+            "Paint 3D Sticker Autoloader 0.1.1\n\nhttps://github.com/sponsors/JASYTIONLINE",
             Title,
             MessageBoxButton.OK,
             MessageBoxImage.Information);
@@ -914,6 +914,27 @@ public partial class DashboardWindow : Window
     private void Exit_Click(object sender, RoutedEventArgs e)
     {
         ConfirmShutdown();
+    }
+
+    // Softonic is a third-party pointer. Yes opens it; Cancel stays here.
+    private void DownloadPaint3D_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = System.Windows.MessageBox.Show(
+            this,
+            "This link goes to Softonic, a third-party site that is not affiliated with, verified by, or endorsed by this project or Microsoft. This project checked that download on December 18, 2026 at 11:30 PM and it looked clean at that time. That check only covers that moment — the site can change at any time and nothing after it is guaranteed. This project does not host, distribute, or verify the Paint 3D file. Do you want to go to this site at your own risk?",
+            Title,
+            System.Windows.MessageBoxButton.YesNoCancel,
+            System.Windows.MessageBoxImage.Warning);
+        if (answer != System.Windows.MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "https://microsoft-paint-3d.en.softonic.com/",
+            UseShellExecute = true
+        });
     }
 
     // Same hide as the X button. The watcher keeps running.

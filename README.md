@@ -6,6 +6,18 @@ Paint 3D Sticker Autoloader keeps a separate set of stickers for each project. C
 
 The one rule that makes this work: the project name and the sticker folder name have to match.
 
+## Getting Paint 3D
+
+You need Paint 3D for this to be useful. Microsoft removed it from the Microsoft Store on November 4, 2024, so there is no official download anymore. If it is already on your computer, keep it. Do not uninstall it expecting to get it back from Microsoft.
+
+If you do not have it, one place people look is Softonic:
+
+https://microsoft-paint-3d.en.softonic.com/
+
+That link is only a pointer. Softonic is a third-party site. It is not affiliated with, verified by, or endorsed by this project or by Microsoft. This project does not host the Paint 3D file, does not distribute it, and does not guarantee that the download is safe. You download at your own risk.
+
+On December 18, 2026, at 11:30 PM, this project checked the file from that link and it looked clean. That check is only for that moment. Softonic can change what the link serves at any time, and this project takes no responsibility for what the site offers after that check.
+
 ## Your sticker folders
 
 Each project gets its own sticker folder, called a vault. The vault is named after the project. A project named `kitchen-model` keeps its stickers in a vault named `kitchen-model`.

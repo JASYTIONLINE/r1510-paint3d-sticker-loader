@@ -10,7 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Paint3DStickerLoader.Watcher</RootNamespace>
     <AssemblyName>Paint3DStickerLoader.Watcher</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Description>Watches Paint 3D Projects.json for project opens.</Description>
   </PropertyGroup>
 
