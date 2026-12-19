@@ -21,6 +21,7 @@ public partial class DashboardWindow : Window
     private readonly LibraryPaths _paths;
     private readonly Forms.NotifyIcon _tray;
     private readonly FileSystemWatcher _libraryWatcher;
+    private readonly System.Windows.Threading.DispatcherTimer _countTimer;
     private int _refreshQueued;
     private bool _exitConfirmed;
     private bool _loadingToggle;
@@ -36,10 +37,21 @@ public partial class DashboardWindow : Window
         _tray = CreateTrayIcon(title);
         Directory.CreateDirectory(_paths.LibrariesRoot);
         _libraryWatcher = CreateLibraryWatcher();
+        // Re-read each vault folder so counts update when files change inside an existing folder.
+        _countTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(300)
+        };
+        _countTimer.Tick += (_, _) => RefreshArchives();
+        _countTimer.Start();
         LoadToggle();
         RefreshArchives();
         // After the first list load, fill gaps from live Textures if Paint 3D is already open.
-        SyncLiveTexturesIfPaintIsRunning();
+        // Watcher-only observes. Startup sync would copy Textures into a vault.
+        if (!WatcherConfig.LoadOrCreate(_paths.ConfigPath).WatcherOnly)
+        {
+            SyncLiveTexturesIfPaintIsRunning();
+        }
     }
 
     private Forms.NotifyIcon CreateTrayIcon(string title)
@@ -175,9 +187,10 @@ public partial class DashboardWindow : Window
         List<ArchiveRow> rows;
         try
         {
+            // Untitled is a real folder, but it is not shown as a vault row.
             rows = Directory.GetDirectories(_paths.LibrariesRoot)
                 .Select(TryCreateRow)
-                .Where(row => row is not null)
+                .Where(row => row is not null && !row.Name.Equals("Untitled", StringComparison.OrdinalIgnoreCase))
                 .Cast<ArchiveRow>()
                 .OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -197,7 +210,6 @@ public partial class DashboardWindow : Window
             ArchiveList.SelectedItem = rows.FirstOrDefault(row => row.Name == selected);
         }
 
-        AddStickersButton.IsEnabled = ArchiveList.SelectedItem is not null;
     }
 
     // One pass at startup. Copies missing Textures PNGs into the WorkingFolder with the newest DateTime only.
@@ -245,7 +257,7 @@ public partial class DashboardWindow : Window
             }
 
             var name = entry.Name?.Trim() ?? "";
-            if (name.Length == 0 || name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            if (name.Length == 0 || name is "." or ".." || name.Equals("Untitled", StringComparison.OrdinalIgnoreCase) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
                 continue;
             }
@@ -300,7 +312,148 @@ public partial class DashboardWindow : Window
 
     private void ArchiveList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        AddStickersButton.IsEnabled = ArchiveList.SelectedItem is not null;
+    }
+
+    // The radio handles its own click, so select or clear the row here. A second click clears the selection.
+    private void ArchiveRadio_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.RadioButton radio || radio.DataContext is not ArchiveRow row)
+        {
+            return;
+        }
+
+        ToggleArchiveSelection(row);
+        e.Handled = true;
+    }
+
+    // A click on the row toggles the same way as the radio button. The radio marks its own click handled.
+    private void ArchiveRow_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not System.Windows.FrameworkElement element || element.DataContext is not ArchiveRow row)
+        {
+            return;
+        }
+
+        ToggleArchiveSelection(row);
+        e.Handled = true;
+    }
+
+    private void ToggleArchiveSelection(ArchiveRow row)
+    {
+        if (ArchiveList.SelectedItem is ArchiveRow selected && selected.Name == row.Name)
+        {
+            ArchiveList.SelectedItem = null;
+        }
+        else
+        {
+            ArchiveList.SelectedItem = row;
+        }
+    }
+
+    private void ArchiveList_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is System.Windows.DependencyObject source)
+        {
+            var item = FindArchiveRow(source);
+            if (item is not null)
+            {
+                OpenVault(item);
+                return;
+            }
+        }
+
+        OpenSelectedVault();
+    }
+
+    private static ArchiveRow? FindArchiveRow(System.Windows.DependencyObject source)
+    {
+        while (source is not null)
+        {
+            if (source is System.Windows.FrameworkElement element && element.DataContext is ArchiveRow row)
+            {
+                return row;
+            }
+
+            source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+        }
+
+        return null;
+    }
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var row = FindCheckedVault() ?? ArchiveList.SelectedItem as ArchiveRow;
+        if (row is null)
+        {
+            System.Windows.MessageBox.Show(this, "Select a vault first.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        OpenVault(row);
+    }
+
+    // The checked radio is the selected vault, even if the list selection was rebuilt.
+    private ArchiveRow? FindCheckedVault()
+    {
+        for (var index = 0; index < ArchiveList.Items.Count; index++)
+        {
+            if (ArchiveList.ItemContainerGenerator.ContainerFromIndex(index) is not System.Windows.Controls.ListBoxItem item)
+            {
+                continue;
+            }
+
+            var radio = FindRadio(item);
+            if (radio?.IsChecked == true && item.DataContext is ArchiveRow row)
+            {
+                return row;
+            }
+        }
+
+        return null;
+    }
+
+    private static System.Windows.Controls.RadioButton? FindRadio(System.Windows.DependencyObject parent)
+    {
+        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, index);
+            if (child is System.Windows.Controls.RadioButton radio)
+            {
+                return radio;
+            }
+
+            var nested = FindRadio(child);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
+    // Open the selected vault in File Explorer so the user can manage the files.
+    private void OpenSelectedVault()
+    {
+        var row = FindCheckedVault() ?? ArchiveList.SelectedItem as ArchiveRow;
+        if (row is not null)
+        {
+            OpenVault(row);
+        }
+    }
+
+    private static void OpenVault(ArchiveRow row)
+    {
+        if (!Directory.Exists(row.FullPath))
+        {
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = row.FullPath,
+            UseShellExecute = true
+        });
     }
 
     private void RunAtStartupToggle_Changed(object sender, RoutedEventArgs e)
@@ -313,6 +466,70 @@ public partial class DashboardWindow : Window
         var config = WatcherConfig.LoadOrCreate(_paths.ConfigPath);
         config.Toggle = RunAtStartupToggle.IsChecked == true ? "on" : "off";
         WatcherConfig.Save(_paths.ConfigPath, config);
+    }
+
+    // Launch Paint 3D with no file or project argument.
+    private void OpenPaint3D_Click(object sender, RoutedEventArgs e)
+    {
+        var exe = FindPaint3DExecutable();
+        if (exe is null)
+        {
+            System.Windows.MessageBox.Show(this, "Paint 3D was not found.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            System.Windows.MessageBox.Show(this, "Paint 3D could not be opened.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // WindowsApps cannot be listed, so read the installed package folder from the app model registry.
+    private static string? FindPaint3DExecutable()
+    {
+        const string packages = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(packages);
+            if (key is null)
+            {
+                return null;
+            }
+
+            foreach (var name in key.GetSubKeyNames())
+            {
+                if (!name.StartsWith("Microsoft.MSPaint_", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                using var package = key.OpenSubKey(name);
+                var root = package?.GetValue("PackageRootFolder") as string;
+                if (string.IsNullOrWhiteSpace(root))
+                {
+                    continue;
+                }
+
+                var exe = Path.Combine(root, "PaintStudio.View.exe");
+                if (File.Exists(exe))
+                {
+                    return exe;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+        }
+
+        return null;
     }
 
     private void NewArchive_Click(object sender, RoutedEventArgs e)
@@ -333,20 +550,33 @@ public partial class DashboardWindow : Window
         Directory.CreateDirectory(Path.Combine(_paths.LibrariesRoot, name));
         RefreshArchives();
         ArchiveList.SelectedItem = (ArchiveList.ItemsSource as IEnumerable<ArchiveRow>)?.FirstOrDefault(row => row.Name == name);
+        System.Windows.MessageBox.Show(
+            this,
+            "Vault \"" + name + "\" was created. Open or create a Paint 3D project with the exact same name, or the autoloader will not work correctly.",
+            Title,
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
     }
 
     private void AddStickers_Click(object sender, RoutedEventArgs e)
     {
         if (ArchiveList.SelectedItem is not ArchiveRow row)
         {
+            System.Windows.MessageBox.Show(this, "Select a vault first.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
+        // A new unnamed Paint 3D project is titled Untitled. The vault row stays hidden.
+        var projectTitle = ReadLatestProjectTitle();
+        var startFolder = projectTitle is not null && projectTitle.Equals("Untitled", StringComparison.OrdinalIgnoreCase)
+            ? @"C:\Users\johnb\OneDrive\Pictures"
+            : row.FullPath;
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Add stickers",
             Filter = "PNG images (*.png)|*.png",
-            Multiselect = true
+            Multiselect = true,
+            InitialDirectory = startFolder
         };
         if (dialog.ShowDialog(this) != true)
         {
@@ -367,25 +597,39 @@ public partial class DashboardWindow : Window
         RefreshArchives();
     }
 
-    private void ClearAll_Click(object sender, RoutedEventArgs e)
+    // Newest WorkingFolder name is the open or most recently opened Paint 3D project.
+    private string? ReadLatestProjectTitle()
     {
-        var answer = System.Windows.MessageBox.Show(
-            this,
-            "Delete every archive folder in StickerLibraries? config.json and watcher.log are kept. This cannot be undone.",
-            "Clear All (Beta)",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.OK)
+        if (!File.Exists(_paths.ProjectsJsonPath))
         {
-            return;
+            return null;
         }
 
-        foreach (var folder in Directory.GetDirectories(_paths.LibrariesRoot))
+        try
         {
-            Directory.Delete(folder, recursive: true);
-        }
+            using var stream = new FileStream(_paths.ProjectsJsonPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var entries = JsonSerializer.Deserialize<List<ProjectNameLine>>(stream) ?? [];
+            ProjectNameLine? opened = null;
+            foreach (var entry in entries)
+            {
+                if (!ProjectsWatcher.IsWorkingFolder(entry.Path))
+                {
+                    continue;
+                }
 
-        RefreshArchives();
+                if (opened is null || entry.Stamp >= opened.Stamp)
+                {
+                    opened = entry;
+                }
+            }
+
+            var name = opened?.Name?.Trim();
+            return string.IsNullOrWhiteSpace(name) ? null : name;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
     }
 
     private void Uninstall_Click(object sender, RoutedEventArgs e)
@@ -481,6 +725,13 @@ public partial class DashboardWindow : Window
         ConfirmShutdown();
     }
 
+    // Same hide as the X button. The watcher keeps running.
+    private void HideToTray_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        _tray.Visible = true;
+    }
+
     // X and Alt+F4 hide the window. Shutdown happens only after Exit is confirmed.
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -519,6 +770,7 @@ public partial class DashboardWindow : Window
         }
 
         _libraryWatcherStopped = true;
+        _countTimer.Stop();
         _libraryWatcher.EnableRaisingEvents = false;
         _libraryWatcher.Dispose();
     }
@@ -551,15 +803,21 @@ public partial class DashboardWindow : Window
         _tray.Dispose();
     }
 
-    // PNG count is top-level files only, matching what StickerFlow loads.
+    // Image count is top-level files only, read directly from the vault folder.
     private sealed class ArchiveRow
     {
+        private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"
+        };
+
         public ArchiveRow(string fullPath)
         {
             FullPath = fullPath;
             Name = Path.GetFileName(fullPath);
-            var count = Directory.EnumerateFiles(fullPath, "*.png").Count();
-            PngCountLabel = count == 1 ? "1 PNG" : $"{count} PNGs";
+            var count = Directory.EnumerateFiles(fullPath)
+                .Count(file => ImageExtensions.Contains(Path.GetExtension(file)));
+            PngCountLabel = count == 1 ? "1 image" : $"{count} images";
         }
 
         public string FullPath { get; }

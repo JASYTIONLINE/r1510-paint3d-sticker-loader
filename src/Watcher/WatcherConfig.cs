@@ -2,10 +2,12 @@ using System.Text.Json;
 
 namespace Paint3DStickerLoader.Watcher;
 
-// config.json toggle only. Off skips the load flow; the process and the poll keep running.
+// config.json toggle and watcherOnly. Off skips project-open vault prepare. watcherOnly logs events and runs no actions.
 public sealed class WatcherConfig
 {
     public string Toggle { get; set; } = "on";
+
+    public bool WatcherOnly { get; set; }
 
     public bool IsOn => string.Equals(Toggle, "on", StringComparison.OrdinalIgnoreCase);
 

@@ -9,6 +9,7 @@ public sealed class ProjectsWatcher : IDisposable
     private readonly LibraryPaths _paths;
     private readonly TimeSpan _interval;
     private readonly Dictionary<string, WorkingSignature> _seen = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _seenCheckpoints = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private CancellationTokenSource? _cancellation;
     private Task? _loop;
@@ -17,7 +18,7 @@ public sealed class ProjectsWatcher : IDisposable
     public ProjectsWatcher(LibraryPaths paths, TimeSpan? pollInterval = null)
     {
         _paths = paths;
-        _interval = pollInterval ?? TimeSpan.FromSeconds(2);
+        _interval = pollInterval ?? TimeSpan.FromMilliseconds(300);
     }
 
     public event EventHandler<ProjectOpenedEventArgs>? ProjectOpened;
@@ -33,7 +34,7 @@ public sealed class ProjectsWatcher : IDisposable
 
             Directory.CreateDirectory(_paths.LibrariesRoot);
             var config = WatcherConfig.LoadOrCreate(_paths.ConfigPath);
-            AppendLog($"watcher started; toggle={config.Toggle}; poll={_interval.TotalSeconds:0.#}s");
+            AppendLog($"watcher started; toggle={config.Toggle}; watcherOnly={config.WatcherOnly}; poll={_interval.TotalSeconds:0.#}s");
 
             _cancellation = new CancellationTokenSource();
             _loop = Task.Run(() => RunAsync(_cancellation.Token));
@@ -135,6 +136,12 @@ public sealed class ProjectsWatcher : IDisposable
 
             var checkpointName = ResolveCheckpointFolder(entry, byId);
             var args = new ProjectOpenedEventArgs(entry.Name, checkpointName, entry.Path);
+            if (config.WatcherOnly)
+            {
+                AppendLog($"project open: name=\"{args.ProjectName}\" checkpoint=\"{args.CheckpointFolderName}\" path=\"{args.WorkingFolderPath}\"");
+                continue;
+            }
+
             if (!config.IsOn)
             {
                 AppendLog($"project open ignored (toggle off): {args.ProjectName} / {args.CheckpointFolderName}");
@@ -143,6 +150,21 @@ public sealed class ProjectsWatcher : IDisposable
 
             AppendLog($"project open: name=\"{args.ProjectName}\" checkpoint=\"{args.CheckpointFolderName}\" path=\"{args.WorkingFolderPath}\"");
             opened.Add(args);
+        }
+
+        // A new Checkpoint path is Save As. A normal save rewrites an existing path.
+        foreach (var entry in entries)
+        {
+            if (IsWorkingFolder(entry.Path) || string.IsNullOrWhiteSpace(entry.Path))
+            {
+                continue;
+            }
+
+            var isNewCheckpoint = _seenCheckpoints.Add(entry.Path);
+            if (_baselineTaken && isNewCheckpoint)
+            {
+                AppendLog($"save as: name=\"{entry.Name}\" path=\"{entry.Path}\"");
+            }
         }
 
         _baselineTaken = true;

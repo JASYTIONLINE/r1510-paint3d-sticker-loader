@@ -12,8 +12,13 @@
         Background="#F3F3F3">
     <DockPanel Margin="16">
         <Border DockPanel.Dock="Top" Background="#5C1622" CornerRadius="4" Padding="12,10" Margin="0,0,0,12">
-            <TextBlock x:Name="HeaderTitle" Foreground="#D4AF37" FontSize="18" FontWeight="SemiBold"
-                       Text="Paint 3D Sticker Autoloader"/>
+            <Grid>
+                <TextBlock x:Name="HeaderTitle" Foreground="#D4AF37" FontSize="18" FontWeight="SemiBold"
+                           Text="Paint 3D Sticker Autoloader" VerticalAlignment="Center"/>
+                <Button Content="Hide to tray" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Padding="10,4" Click="HideToTray_Click"
+                        Background="#D4AF37" Foreground="#3E0E18" FontWeight="SemiBold"/>
+            </Grid>
         </Border>
 
         <Grid DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -38,28 +43,32 @@
         </Grid>
 
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-            <Button Content="New Archive" Width="140" Margin="0,0,12,0" Click="NewArchive_Click"
-                    Background="#D4AF37" Foreground="#3E0E18" FontWeight="SemiBold"/>
-            <Button x:Name="AddStickersButton" Content="Add stickers" Width="140" Margin="0,0,12,0" IsEnabled="False" Click="AddStickers_Click"
+            <Button Content="Open Paint 3D" Width="120" Margin="0,0,8,0" Click="OpenPaint3D_Click"
                     Background="#5C1622" Foreground="#D4AF37" FontWeight="SemiBold"/>
-            <Button Content="Clear All (Beta)" Width="150" Margin="0,0,12,0" Click="ClearAll_Click"
+            <Button Content="Create vault" Width="110" Margin="0,0,8,0" Click="NewArchive_Click"
+                    Background="#D4AF37" Foreground="#3E0E18" FontWeight="SemiBold"/>
+            <Button x:Name="AddStickersButton" Content="Add stickers" Width="110" Margin="0,0,8,0" Click="AddStickers_Click"
+                    Background="#5C1622" Foreground="#D4AF37" FontWeight="SemiBold"/>
+            <Button x:Name="OpenFolderButton" Content="Edit vault" Width="110" Margin="0,0,8,0" Click="OpenFolder_Click"
                     Background="#F3F3F3" Foreground="#5C1622" FontWeight="SemiBold"/>
-            <Button Content="Uninstall" Width="110" Click="Uninstall_Click"
+            <Button Content="Uninstall" Width="90" Click="Uninstall_Click"
                     Background="#F3F3F3" Foreground="#5C1622" FontWeight="SemiBold"/>
         </StackPanel>
 
         <ListBox x:Name="ArchiveList" SelectionChanged="ArchiveList_SelectionChanged"
+                 MouseDoubleClick="ArchiveList_MouseDoubleClick"
                  ScrollViewer.VerticalScrollBarVisibility="Auto">
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <Grid>
+                    <Grid Background="Transparent" MouseLeftButtonDown="ArchiveRow_MouseLeftButtonDown">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="28"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="100"/>
                         </Grid.ColumnDefinitions>
                         <RadioButton Grid.Column="0" VerticalAlignment="Center" Focusable="False"
-                                     IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=TwoWay}"/>
+                                     PreviewMouseLeftButtonDown="ArchiveRadio_PreviewMouseLeftButtonDown"
+                                     IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"/>
                         <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="2" Text="{Binding PngCountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                     </Grid>

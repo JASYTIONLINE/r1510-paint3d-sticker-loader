@@ -1,16 +1,14 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Forms;
-using System.Windows.Threading;
 
 namespace Paint3DStickerLoader.Watcher;
 
-// Creates the project-named vault folder and drives Paint 3D's Add sticker button for its top-level PNGs.
+// Creates the project-named vault folder and opens that folder in Paint 3D's sticker dialog.
 public sealed class StickerFlow
 {
-    public const string AddStickerButtonName = "Add sticker";
-
     private readonly string _librariesRoot;
 
     public StickerFlow(string librariesRoot)
@@ -32,10 +30,11 @@ public sealed class StickerFlow
         var mirrorPath = Path.Combine(_librariesRoot, folderName);
         Directory.CreateDirectory(mirrorPath);
         WriteArchive(mirrorPath, folderName, checkpointFolderName);
-        // Top-level PNGs only. Nested copies, including any old TexturesBackup, are not loaded.
+        // Top-level PNGs only. Nested copies are not counted.
         var pngCount = Directory.EnumerateFiles(mirrorPath, "*.png").Count();
         return new MirrorFolder(folderName, mirrorPath, pngCount);
     }
+
 
     public void OpenMirrorFolder(string? checkpointFolderName, string? projectName)
     {
@@ -45,9 +44,19 @@ public sealed class StickerFlow
             return;
         }
 
-        ClickAddSticker();
-        GoToMirror(mirror.Path);
-        LoadStickers(mirror);
+        // Open the vault folder and leave the file choice to the user. Do not delete Textures PNGs.
+        AddVaultWithInput(mirror.Path);
+    }
+
+    // Navigate the already open sticker dialog to a folder. Used for Untitled, which starts in Pictures.
+    public void OpenFolder(string folderPath)
+    {
+        if (!Directory.Exists(folderPath))
+        {
+            return;
+        }
+
+        AddVaultWithInput(folderPath);
     }
 
     public static int RunConsoleTest()
@@ -108,218 +117,52 @@ public sealed class StickerFlow
         }
     }
 
-    private void LoadStickers(MirrorFolder mirror)
+
+    // Open the vault folder in Paint 3D's Open dialog, then leave the file choice to the user.
+    private static void AddVaultWithInput(string vaultPath)
     {
-        if (mirror.PngCount == 0)
-        {
-            System.Windows.MessageBox.Show("0 stickers.", "Paint 3D Sticker Autoloader");
-            CloseFileDialog();
-            return;
-        }
-
-        var files = Directory.EnumerateFiles(mirror.Path, "*.png")
-            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var choice = AskHowToLoad(files.Count);
-        if (choice == LoadChoice.Cancel)
-        {
-            CloseFileDialog();
-            return;
-        }
-
-        if (choice == LoadChoice.AddAll)
-        {
-            for (var index = 0; index < files.Count; index++)
-            {
-                if (index > 0)
-                {
-                    ClickAddSticker();
-                    GoToMirror(mirror.Path);
-                }
-
-                SelectFile(index, Path.GetFileName(files[index]));
-                SendKeys.SendWait("{ENTER}");
-                // Paint 3D accepts one file per Add sticker click, so the next file starts a new dialog.
-                Thread.Sleep(600);
-            }
-
-            return;
-        }
-
-        WaitForSelectionThenEnter();
-    }
-
-    private static LoadChoice AskHowToLoad(int count)
-    {
-        var choice = LoadChoice.Cancel;
-        var window = new System.Windows.Window
-        {
-            Title = "Paint 3D Sticker Autoloader",
-            Width = 420,
-            Height = 180,
-            WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen,
-            ResizeMode = System.Windows.ResizeMode.NoResize,
-            Topmost = true
-        };
-        var panel = new StackPanel { Margin = new System.Windows.Thickness(16) };
-        var label = count == 1 ? "1 sticker." : $"{count} stickers.";
-        panel.Children.Add(new TextBlock
-        {
-            Text = label,
-            FontSize = 16,
-            Margin = new System.Windows.Thickness(0, 0, 0, 16)
-        });
-        var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-        var addAll = new System.Windows.Controls.Button
-        {
-            Content = "Add all",
-            Width = 120,
-            Margin = new System.Windows.Thickness(0, 0, 8, 0),
-            IsDefault = true
-        };
-        var selectSome = new System.Windows.Controls.Button { Content = "Select some", Width = 120 };
-        addAll.Click += (_, _) =>
-        {
-            choice = LoadChoice.AddAll;
-            window.DialogResult = true;
-        };
-        selectSome.Click += (_, _) =>
-        {
-            choice = LoadChoice.SelectSome;
-            window.DialogResult = true;
-        };
-        buttons.Children.Add(addAll);
-        buttons.Children.Add(selectSome);
-        panel.Children.Add(buttons);
-        window.Content = panel;
-        window.ShowDialog();
-        return choice;
-    }
-
-    private static void WaitForSelectionThenEnter()
-    {
-        var added = false;
-        var window = new System.Windows.Window
-        {
-            Title = "Paint 3D Sticker Autoloader",
-            Width = 460,
-            Height = 180,
-            WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen,
-            ResizeMode = System.Windows.ResizeMode.NoResize,
-            Topmost = true
-        };
-        var panel = new StackPanel { Margin = new System.Windows.Thickness(16) };
-        panel.Children.Add(new TextBlock
-        {
-            Text = "Control-click or Shift-click the stickers, then click Add selected.",
-            TextWrapping = System.Windows.TextWrapping.Wrap,
-            Margin = new System.Windows.Thickness(0, 0, 0, 16)
-        });
-        var addSelected = new System.Windows.Controls.Button { Content = "Add selected", Width = 140, IsDefault = true };
-        addSelected.Click += (_, _) =>
-        {
-            added = true;
-            window.Close();
-        };
-        panel.Children.Add(addSelected);
-        window.Content = panel;
-
-        var frame = new DispatcherFrame();
-        window.Closed += (_, _) => frame.Continue = false;
-        window.Show();
-        Dispatcher.PushFrame(frame);
-
-        if (!added)
-        {
-            CloseFileDialog();
-            return;
-        }
-
-        FindFileDialog()?.SetFocus();
-        SendKeys.SendWait("{ENTER}");
-    }
-
-    private static void ClickAddSticker()
-    {
-        var paint = FindPaintWindow()
-            ?? throw new InvalidOperationException("Paint 3D is not open.");
-        var button = paint.FindFirst(
-            TreeScope.Descendants,
-            new AndCondition(
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
-                new PropertyCondition(AutomationElement.NameProperty, AddStickerButtonName)))
-            ?? throw new InvalidOperationException($"Could not find the {AddStickerButtonName} button.");
-
-        if (!button.TryGetCurrentPattern(InvokePattern.Pattern, out var patternObject))
-        {
-            throw new InvalidOperationException($"The {AddStickerButtonName} button cannot be clicked.");
-        }
-
-        ((InvokePattern)patternObject).Invoke();
-        Thread.Sleep(500);
-    }
-
-    private static void GoToMirror(string mirrorPath)
-    {
-        FindFileDialog()?.SetFocus();
-        System.Windows.Clipboard.SetText(mirrorPath);
-        SendKeys.SendWait("^l");
-        SendKeys.SendWait("^v");
-        SendKeys.SendWait("{ENTER}");
-        Thread.Sleep(400);
-    }
-
-    private static void SelectFile(int index, string fileName)
-    {
-        var dialog = FindFileDialog();
-        dialog?.SetFocus();
-        var item = dialog?.FindFirst(
-            TreeScope.Descendants,
-            new AndCondition(
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
-                new PropertyCondition(AutomationElement.NameProperty, fileName)));
-        if (item != null && item.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selected))
-        {
-            ((SelectionItemPattern)selected).Select();
-            return;
-        }
-
-        SendKeys.SendWait("{HOME}");
-        for (var step = 0; step < index; step++)
-        {
-            SendKeys.SendWait("{DOWN}");
-        }
-    }
-
-    private static void CloseFileDialog()
-    {
-        var dialog = FindFileDialog();
-        if (dialog == null)
-        {
-            return;
-        }
-
+        var dialog = FindFileDialog()
+            ?? throw new InvalidOperationException("Paint 3D's Open dialog did not appear.");
+        SetVaultPath(dialog, vaultPath);
         dialog.SetFocus();
-        SendKeys.SendWait("{ESC}");
+        SendKeys.SendWait("{ENTER}");
     }
 
-    private static AutomationElement? FindPaintWindow()
+    // Navigation only: set the Open dialog's file name field to the vault folder path.
+    private static void SetVaultPath(AutomationElement dialog, string vaultPath)
     {
-        var windows = AutomationElement.RootElement.FindAll(
-            TreeScope.Children,
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window));
-        foreach (AutomationElement window in windows)
+        AutomationElement? field = null;
+        foreach (AutomationElement edit in dialog.FindAll(
+            TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)))
         {
-            var name = window.Current.Name;
-            if (name.Contains("Paint 3D", StringComparison.OrdinalIgnoreCase))
+            if (!edit.TryGetCurrentPattern(ValuePattern.Pattern, out var patternObject))
             {
-                return window;
+                continue;
+            }
+
+            var pattern = (ValuePattern)patternObject;
+            if (pattern.Current.IsReadOnly)
+            {
+                continue;
+            }
+
+            field = edit;
+            if (edit.Current.Name.Contains("File name", StringComparison.OrdinalIgnoreCase))
+            {
+                break;
             }
         }
 
-        return null;
+        if (field is null || !field.TryGetCurrentPattern(ValuePattern.Pattern, out var valueObject))
+        {
+            throw new InvalidOperationException("ValuePattern is not available on the file name field.");
+        }
+
+        ((ValuePattern)valueObject).SetValue(vaultPath);
     }
 
+    // Paint 3D's Open dialog is class #32770 owned by PickerHost. Scan every top-level window.
     private static AutomationElement? FindFileDialog()
     {
         var windows = AutomationElement.RootElement.FindAll(
@@ -327,15 +170,63 @@ public sealed class StickerFlow
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window));
         foreach (AutomationElement window in windows)
         {
-            var name = window.Current.Name;
-            if (window.Current.ClassName == "#32770" || name.Equals("Open", StringComparison.OrdinalIgnoreCase))
+            if (IsPickerOpenDialog(window))
             {
                 return window;
+            }
+
+            AutomationElementCollection nested;
+            try
+            {
+                nested = window.FindAll(
+                    TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.ClassNameProperty, "#32770"));
+            }
+            catch (ElementNotAvailableException)
+            {
+                continue;
+            }
+
+            foreach (AutomationElement dialog in nested)
+            {
+                if (IsPickerOpenDialog(dialog))
+                {
+                    return dialog;
+                }
             }
         }
 
         return null;
     }
+
+    private static bool IsPickerOpenDialog(AutomationElement element)
+    {
+        try
+        {
+            if (!element.Current.ClassName.Equals("#32770", StringComparison.Ordinal)
+                || !element.Current.Name.Equals("Open", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var hwnd = new IntPtr(element.Current.NativeWindowHandle);
+            if (hwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            GetWindowThreadProcessId(hwnd, out var processId);
+            using var process = Process.GetProcessById((int)processId);
+            return process.ProcessName.Equals("PickerHost", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 
     // archive.json lists which Checkpoint names have used this project folder. It is not the sticker list.
     private static void WriteArchive(string mirrorPath, string projectName, string? checkpointFolderName)
@@ -383,12 +274,6 @@ public sealed class StickerFlow
         public List<string> Checkpoints { get; set; } = [];
     }
 
-    private enum LoadChoice
-    {
-        Cancel,
-        AddAll,
-        SelectSome
-    }
 }
 
 // CheckpointName holds the project name. The record name is older than the project-name vault rule.

@@ -16,7 +16,9 @@ public sealed class TexturesImport : IDisposable
     private readonly HashSet<string> _pending = new(StringComparer.OrdinalIgnoreCase);
     private FileSystemWatcher? _watcher;
     private System.Threading.Timer? _debounceTimer;
+    private CancellationTokenSource? _retryCancel;
     private string? _currentProjectName;
+    private bool _retrying;
     private bool _disposed;
 
     public TexturesImport(
@@ -48,7 +50,7 @@ public sealed class TexturesImport : IDisposable
     public void SetCurrentProject(string? projectName)
     {
         var name = projectName?.Trim();
-        if (string.IsNullOrWhiteSpace(name))
+        if (!IsUsableProjectName(name))
         {
             return;
         }
@@ -63,29 +65,17 @@ public sealed class TexturesImport : IDisposable
     {
         lock (_gate)
         {
-            if (_watcher is not null || _disposed)
+            if (_disposed || _watcher is not null || _retrying)
             {
                 return;
             }
 
-            if (!Directory.Exists(_texturesDirectory))
+            _debounceTimer ??= new System.Threading.Timer(FlushPending, null, Timeout.Infinite, Timeout.Infinite);
+            if (!TrySubscribeLocked(out var error))
             {
-                AppendError($"Textures folder is missing: {_texturesDirectory}");
-                return;
+                AppendLog($"Textures watch failed: {error}");
+                BeginRetryLocked();
             }
-
-            _debounceTimer = new System.Threading.Timer(FlushPending, null, Timeout.Infinite, Timeout.Infinite);
-            // Created and Renamed only. Paint 3D may drop several PNGs at once; Queue debounces that burst.
-            _watcher = new FileSystemWatcher(_texturesDirectory)
-            {
-                Filter = "*.png",
-                IncludeSubdirectories = false,
-                NotifyFilter = NotifyFilters.FileName
-            };
-            _watcher.Created += OnTextureCreated;
-            _watcher.Renamed += OnTextureRenamed;
-            _watcher.Error += OnWatchError;
-            _watcher.EnableRaisingEvents = true;
         }
     }
 
@@ -99,12 +89,11 @@ public sealed class TexturesImport : IDisposable
             }
 
             _disposed = true;
-            if (_watcher is not null)
-            {
-                _watcher.EnableRaisingEvents = false;
-                _watcher.Dispose();
-                _watcher = null;
-            }
+            _retryCancel?.Cancel();
+            _retryCancel?.Dispose();
+            _retryCancel = null;
+            _retrying = false;
+            DropWatcherLocked();
 
             _debounceTimer?.Dispose();
             _debounceTimer = null;
@@ -124,7 +113,122 @@ public sealed class TexturesImport : IDisposable
 
     private void OnWatchError(object sender, ErrorEventArgs e)
     {
-        AppendError($"Textures watch failed: {e.GetException().Message}");
+        AppendLog($"Textures watch failed: {e.GetException().Message}");
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            // Paint 3D can delete and recreate Textures, which kills this subscription.
+            DropWatcherLocked();
+            BeginRetryLocked();
+        }
+    }
+
+    // Subscribe again after Access denied or a recreated Textures folder. Retry every 300ms.
+    private void BeginRetryLocked()
+    {
+        if (_retrying || _disposed)
+        {
+            return;
+        }
+
+        _retrying = true;
+        _retryCancel?.Dispose();
+        _retryCancel = new CancellationTokenSource();
+        var token = _retryCancel.Token;
+        _ = Task.Run(() => RetryUntilSubscribedAsync(token));
+    }
+
+    private async Task RetryUntilSubscribedAsync(CancellationToken token)
+    {
+        var delay = TimeSpan.FromMilliseconds(300);
+        var attempt = 0;
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                attempt++;
+                AppendLog($"Textures watch retry {attempt} in {delay.TotalMilliseconds:0}ms");
+                await Task.Delay(delay, token).ConfigureAwait(false);
+
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    if (TrySubscribeLocked(out var error))
+                    {
+                        _retrying = false;
+                        AppendLog("Textures watch subscribed");
+                        return;
+                    }
+
+                    AppendLog($"Textures watch failed: {error}");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (!_disposed && _watcher is null)
+                {
+                    _retrying = false;
+                }
+            }
+        }
+    }
+
+    private bool TrySubscribeLocked(out string error)
+    {
+        error = "";
+        try
+        {
+            if (!Directory.Exists(_texturesDirectory))
+            {
+                error = $"Textures folder is missing: {_texturesDirectory}";
+                return false;
+            }
+
+            // Created and Renamed only. Paint 3D may drop several PNGs at once; Queue debounces that burst.
+            var watcher = new FileSystemWatcher(_texturesDirectory)
+            {
+                Filter = "*.png",
+                IncludeSubdirectories = false,
+                NotifyFilter = NotifyFilters.FileName
+            };
+            watcher.Created += OnTextureCreated;
+            watcher.Renamed += OnTextureRenamed;
+            watcher.Error += OnWatchError;
+            watcher.EnableRaisingEvents = true;
+            _watcher = watcher;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    private void DropWatcherLocked()
+    {
+        if (_watcher is null)
+        {
+            return;
+        }
+
+        _watcher.EnableRaisingEvents = false;
+        _watcher.Dispose();
+        _watcher = null;
     }
 
     private void Queue(string fullPath)
@@ -159,6 +263,17 @@ public sealed class TexturesImport : IDisposable
 
             files = _pending.ToArray();
             _pending.Clear();
+        }
+
+        // Watcher-only logs the new PNG and does not copy it into a vault.
+        if (WatcherConfig.LoadOrCreate(Path.Combine(_librariesRoot, "config.json")).WatcherOnly)
+        {
+            foreach (var source in files)
+            {
+                AppendLog($"textures changed: {Path.GetFileName(source)}");
+            }
+
+            return;
         }
 
         var projectName = ResolveProjectName();
@@ -231,17 +346,9 @@ public sealed class TexturesImport : IDisposable
         return false;
     }
 
-    // Prefer the project the open event just named. Otherwise the WorkingFolder with the newest folder write.
+    // Last-opened project: the WorkingFolder with the newest DateTime, same rule as startup sync.
     private string? ResolveProjectName()
     {
-        lock (_gate)
-        {
-            if (IsUsableProjectName(_currentProjectName))
-            {
-                return _currentProjectName;
-            }
-        }
-
         var fromDisk = ReadNewestWorkingProjectName();
         if (!IsUsableProjectName(fromDisk))
         {
@@ -274,8 +381,7 @@ public sealed class TexturesImport : IDisposable
 
             var entries = JsonSerializer.Deserialize<List<ProjectLine>>(json) ?? [];
             string? bestName = null;
-            var bestWrite = DateTime.MinValue;
-            var projectsDirectory = Path.GetDirectoryName(_projectsJsonPath);
+            var bestStamp = double.MinValue;
             foreach (var entry in entries)
             {
                 if (!ProjectsWatcher.IsWorkingFolder(entry.Path) || !IsUsableProjectName(entry.Name))
@@ -283,12 +389,10 @@ public sealed class TexturesImport : IDisposable
                     continue;
                 }
 
-                var folder = Path.Combine(projectsDirectory ?? "", ProjectsWatcher.FolderName(entry.Path));
-                var write = Directory.Exists(folder) ? Directory.GetLastWriteTimeUtc(folder) : DateTime.MinValue;
-                if (bestName is null || write >= bestWrite)
+                if (bestName is null || entry.Stamp >= bestStamp)
                 {
                     bestName = entry.Name!.Trim();
-                    bestWrite = write;
+                    bestStamp = entry.Stamp;
                 }
             }
 
@@ -306,10 +410,13 @@ public sealed class TexturesImport : IDisposable
         var name = projectName?.Trim() ?? "";
         return name.Length > 0
             && name is not "." and not ".."
+            && !name.Equals("Untitled", StringComparison.OrdinalIgnoreCase)
             && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
     }
 
-    private void AppendError(string message)
+    private void AppendError(string message) => AppendLog(message);
+
+    private void AppendLog(string message)
     {
         var line = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}";
         try
@@ -335,5 +442,8 @@ public sealed class TexturesImport : IDisposable
 
         [JsonPropertyName("Path")]
         public string? Path { get; set; }
+
+        [JsonPropertyName("DateTime")]
+        public double Stamp { get; set; }
     }
 }

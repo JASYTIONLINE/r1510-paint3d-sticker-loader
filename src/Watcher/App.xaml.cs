@@ -8,6 +8,7 @@ public partial class App : System.Windows.Application
     private ProjectsWatcher? _watcher;
     private TexturesImport? _texturesImport;
     private DashboardWindow? _dashboard;
+    private AddStickerPrompt? _addStickerPrompt;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -38,7 +39,14 @@ public partial class App : System.Windows.Application
         };
         _watcher.ProjectOpened += (_, args) =>
         {
+            // Watcher-only logs the open and does not prepare the vault folder.
+            if (WatcherConfig.LoadOrCreate(LibraryPaths.Production().ConfigPath).WatcherOnly)
+            {
+                return;
+            }
+
             _texturesImport?.SetCurrentProject(args.ProjectName);
+            // Prepare the vault folder only. Do not clear Textures or load stickers.
             Dispatcher.Invoke(() =>
             {
                 try
@@ -46,21 +54,27 @@ public partial class App : System.Windows.Application
                     var flow = new StickerFlow(LibraryPaths.DefaultLibrariesRoot);
                     flow.Prepare(args.CheckpointFolderName, args.ProjectName);
                     _dashboard?.RefreshVault();
-                    flow.OpenMirrorFolder(args.CheckpointFolderName, args.ProjectName);
                 }
                 catch (Exception)
                 {
-                    // UI Automation fails when Paint 3D is not the foreground app. Keep the watcher running.
+                    // Keep the watcher running if the vault folder cannot be prepared.
                 }
             });
         };
         _watcher.Start();
         _texturesImport.Start();
+        if (!WatcherConfig.LoadOrCreate(LibraryPaths.Production().ConfigPath).WatcherOnly)
+        {
+            _addStickerPrompt = new AddStickerPrompt(Dispatcher);
+            _addStickerPrompt.Start();
+        }
+
         _dashboard.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _addStickerPrompt?.Dispose();
         _watcher?.Dispose();
         _texturesImport?.Dispose();
         base.OnExit(e);
