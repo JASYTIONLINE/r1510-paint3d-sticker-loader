@@ -5,10 +5,18 @@ namespace Paint3DStickerLoader.Watcher;
 // Owns process lifetime: dashboard, Projects.json poll, and the live Textures watcher.
 public partial class App : System.Windows.Application
 {
+    private const string InstanceMutexName = @"Local\Paint3DStickerAutoloader.SingleInstance";
+    private const string ActivateEventName = @"Local\Paint3DStickerAutoloader.Activate";
+
     private ProjectsWatcher? _watcher;
     private TexturesImport? _texturesImport;
     private DashboardWindow? _dashboard;
     private AddStickerPrompt? _addStickerPrompt;
+    private Mutex? _instanceMutex;
+    private bool _ownsInstanceMutex;
+    private EventWaitHandle? _activateEvent;
+    private CancellationTokenSource? _activateWait;
+    private Thread? _activateThread;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -26,6 +34,13 @@ public partial class App : System.Windows.Application
         {
             var code = TestHarness.Run();
             Shutdown(code);
+            return;
+        }
+
+        if (!TryOwnSingleInstance())
+        {
+            SignalExistingInstance();
+            Shutdown();
             return;
         }
 
@@ -70,13 +85,98 @@ public partial class App : System.Windows.Application
         }
 
         _dashboard.Show();
+        StartActivateListener();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _activateWait?.Cancel();
+        _activateEvent?.Set();
+        _activateThread?.Join(1000);
+        _activateEvent?.Dispose();
         _addStickerPrompt?.Dispose();
         _watcher?.Dispose();
         _texturesImport?.Dispose();
+        if (_ownsInstanceMutex)
+        {
+            _instanceMutex?.ReleaseMutex();
+        }
+
+        _instanceMutex?.Dispose();
         base.OnExit(e);
+    }
+
+    // One running copy per Windows session. A second launch exits after waking the first.
+    private bool TryOwnSingleInstance()
+    {
+        _instanceMutex = new Mutex(false, InstanceMutexName);
+        try
+        {
+            _ownsInstanceMutex = _instanceMutex.WaitOne(0);
+        }
+        catch (AbandonedMutexException)
+        {
+            _ownsInstanceMutex = true;
+        }
+
+        if (!_ownsInstanceMutex)
+        {
+            return false;
+        }
+
+        _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+        return true;
+    }
+
+    private static void SignalExistingInstance()
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            try
+            {
+                using var activate = EventWaitHandle.OpenExisting(ActivateEventName);
+                activate.Set();
+                return;
+            }
+            catch (WaitHandleCannotBeOpenedException)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    private void StartActivateListener()
+    {
+        _activateWait = new CancellationTokenSource();
+        var token = _activateWait.Token;
+        _activateThread = new Thread(() =>
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    if (_activateEvent is null || !_activateEvent.WaitOne(500))
+                    {
+                        continue;
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                Dispatcher.BeginInvoke(() => _dashboard?.BringToFront());
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "Paint3DStickerAutoloader.Activate"
+        };
+        _activateThread.Start();
     }
 }

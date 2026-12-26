@@ -89,6 +89,12 @@ public partial class DashboardWindow : Window
         RefreshVault();
     }
 
+    // A second launch asks the running copy to show this window again.
+    public void BringToFront()
+    {
+        RestoreFromTray();
+    }
+
     public void RefreshVault()
     {
         if (!Dispatcher.CheckAccess())
